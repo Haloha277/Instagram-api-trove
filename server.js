@@ -4,30 +4,77 @@ const { instagram } = require('@jerrycoder/instagram-api');
 
 const app = express();
 app.use(cors());
+app.use(express.json());
 
+const ok = (res, data) => res.json({ success: true, data });
+const fail = (res, code, msg) => res.status(code).json({ success: false, error: msg });
+
+// ==========================================
+// ENDPOINT: INSTAGRAM DOWNLOADER
+// Mendukung: Reels, Posts, Stories (publik)
+// ==========================================
 app.get('/api/instagram', async (req, res) => {
     const igUrl = req.query.url;
-    if (!igUrl) return res.status(400).json({ success: false, error: 'Parameter url wajib diisi' });
+
+    if (!igUrl) {
+        return fail(res, 400, 'Parameter url wajib diisi. Contoh: ?url=https://www.instagram.com/reel/xxxxx/');
+    }
+
+    // Validasi URL Instagram sederhana
+    if (!igUrl.includes('instagram.com')) {
+        return fail(res, 400, 'URL tidak valid. Pastikan menggunakan link Instagram.');
+    }
 
     try {
-        const data = await instagram(igUrl);
-        
-        if (data && data.status === 'success') {
-            res.json({
-                success: true,
-                data: data.data // Struktur ini berisi url, type, dll.
-            });
-        } else {
-            res.status(404).json({ success: false, error: "Media tidak ditemukan atau akun private." });
+        const result = await instagram(igUrl);
+
+        // Package mengembalikan { status: "success", data: { type, url } }
+        if (result.status !== 'success' || !result.data) {
+            return fail(res, 502, 'Gagal mengekstrak media dari Instagram');
         }
+
+        ok(res, {
+            type: result.data.type || 'unknown',
+            download_url: result.data.url,
+            source: 'instagram',
+            original_url: igUrl
+        });
+
     } catch (error) {
-        res.status(500).json({ success: false, error: "Gagal: " + error.message });
+        // Error umum: post private, URL salah, atau rate limit Instagram
+        const msg = error.message || 'Gagal mengambil media Instagram';
+        fail(res, 500, msg);
     }
 });
 
+// ==========================================
+// ROOT: Info API
+// ==========================================
+app.get('/', (req, res) => {
+    res.json({
+        success: true,
+        name: 'Instagram Downloader API',
+        version: '1.0.0',
+        endpoints: [
+            {
+                path: '/api/instagram',
+                param: '?url=',
+                desc: 'Download media Instagram (Reels/Posts/Stories publik)'
+            }
+        ],
+        note: 'Konten private tidak didukung. Gunakan untuk konten publik saja.'
+    });
+});
+
+// 404 handler
+app.use((req, res) => fail(res, 404, 'Endpoint tidak ditemukan'));
+
+// Run (localhost)
+const PORT = process.env.PORT || 3000;
 if (process.env.NODE_ENV !== 'production') {
-    const PORT = 3000;
-    app.listen(PORT, '0.0.0.0', () => console.log(`API berjalan di http://localhost:${PORT}`));
+    app.listen(PORT, '0.0.0.0', () => {
+        console.log(`✅ Instagram API berjalan di http://localhost:${PORT}`);
+    });
 }
 
 module.exports = app;
