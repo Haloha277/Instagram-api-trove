@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-const instagramGetUrl = require("instagram-url-direct");
+const { instagramGetUrl } = require("instagram-url-direct"); // Perbaikan ada di sini
 
 const app = express();
 app.use(cors());
@@ -13,10 +13,10 @@ app.get('/api/instagram', async (req, res) => {
     }
 
     try {
-        // Memanggil library gratis
+        // Panggil library
         const data = await instagramGetUrl(igUrl);
         
-        // Validasi apakah library berhasil mendapatkan link media
+        // Cek apakah data url_list ada
         if (data && data.url_list && data.url_list.length > 0) {
             res.json({
                 success: true,
