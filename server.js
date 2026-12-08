@@ -1,6 +1,6 @@
 const express = require('express');
 const cors = require('cors');
-const { instagram } = require('@jerrycoder/instagram-api');
+const { ultraigdl } = require('ultra-igdl');
 
 const app = express();
 app.use(cors());
@@ -9,44 +9,32 @@ app.use(express.json());
 const ok = (res, data) => res.json({ success: true, data });
 const fail = (res, code, msg) => res.status(code).json({ success: false, error: msg });
 
-// ==========================================
-// ENDPOINT: INSTAGRAM DOWNLOADER
-// Mendukung: Reels, Posts, Stories (publik)
-// ==========================================
 app.get('/api/instagram', async (req, res) => {
     const igUrl = req.query.url;
-
-    if (!igUrl) {
-        return fail(res, 400, 'Parameter url wajib diisi. Contoh: ?url=https://www.instagram.com/reel/xxxxx/');
-    }
-
-    // Validasi URL Instagram sederhana
-    if (!igUrl.includes('instagram.com')) {
-        return fail(res, 400, 'URL tidak valid. Pastikan menggunakan link Instagram.');
-    }
+    if (!igUrl) return fail(res, 400, 'Parameter url wajib diisi');
+    if (!igUrl.includes('instagram.com')) return fail(res, 400, 'URL tidak valid');
 
     try {
-        const result = await instagram(igUrl);
+        const ig = new ultraigdl({ cache: true, timeoutMs: 15000, retries: 2 });
+        const result = await ig.download(igUrl);
 
-        // Package mengembalikan { status: "success", data: { type, url } }
-        if (result.status !== 'success' || !result.data) {
-            return fail(res, 502, 'Gagal mengekstrak media dari Instagram');
+        // Cek struktur response ultra-igdl (biasanya result.media array)
+        if (!result || !result.media || !result.media.length) {
+            return fail(res, 502, 'Tidak ada media yang ditemukan. Pastikan post publik dan coba lagi.');
         }
 
         ok(res, {
-            type: result.data.type || 'unknown',
-            download_url: result.data.url,
-            source: 'instagram',
-            original_url: igUrl
+            type: result.media[0].type || 'unknown',
+            download_url: result.media[0].url,
+            all_media: result.media,
+            source: 'instagram'
         });
-
     } catch (error) {
-        // Error umum: post private, URL salah, atau rate limit Instagram
-        const msg = error.message || 'Gagal mengambil media Instagram';
-        fail(res, 500, msg);
+        fail(res, 500, error.message || 'Gagal mengambil media Instagram');
     }
 });
 
+// ... (root dan 404 handler tetap sama)
 // ==========================================
 // ROOT: Info API
 // ==========================================
